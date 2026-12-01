@@ -192,9 +192,12 @@ edit_kept() {
     grep -qxF "$MARKER" CLAUDE.md || { echo 'the update overwrote the project'"'"'s edit to CLAUDE.md'; return 1; }
     local shipped
     # An empty answer is not "nothing to compare": it is a check that did not run.
-    shipped=$(app_php -r '$f = "vendor/semitexa/update/resources/scaffold/CLAUDE.md"; echo is_file($f) ? hash_file("sha256", $f) : "";') \
+    # The copy update hands a project: semitexa/installer's from step 7b of one
+    # source for bin/semitexa (update gives it the path it ships too), and
+    # semitexa/update's own before that; 7c removed update's.
+    shipped=$(app_php -r 'foreach (["vendor/semitexa/installer/scaffold/CLAUDE.md", "vendor/semitexa/update/resources/scaffold/CLAUDE.md"] as $f) { if (is_file($f)) { echo hash_file("sha256", $f); break; } }') \
         || { echo 'could not read the shipped CLAUDE.md: the app container did not answer after the update'; return 1; }
-    [ -n "$shipped" ] || { echo "ultimate $TO ships no vendor/semitexa/update/resources/scaffold/CLAUDE.md: the .new check cannot run"; return 1; }
+    [ -n "$shipped" ] || { echo "ultimate $TO ships CLAUDE.md in neither vendor/semitexa/installer/scaffold nor vendor/semitexa/update/resources/scaffold: the .new check cannot run"; return 1; }
     if [ "$shipped" != "$(sha256sum "$WORKDIR/CLAUDE.md.before" | cut -d' ' -f1)" ] && [ ! -f CLAUDE.md.new ]; then
         echo "ultimate $TO ships a different CLAUDE.md, but no CLAUDE.md.new was written next to the edited one"
         return 1
