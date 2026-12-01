@@ -197,7 +197,7 @@ Quality is computed by `BacklogHygiene` on every list call. Issue slugs:
 
 Rules:
 - **Scope is always stated.** Every rendered backlog carries `source: ai:epic list --scope=<…>` or `ai:work list --scope=<…>`.
-- **Default is `active`.** Junk / drafts / archive / discarded are not surfaced unless asked.
+- **Default is `active`.** It includes drafts (`--scope=drafts` shows them alone); junk, archive and discarded are not surfaced unless asked.
 - **Scope applies on top of status filters.** `--scope=all` overrides.
 - **Discarded items are retained.** They are a record, not a deletion.
 
@@ -525,7 +525,7 @@ When walking through a multi-step task, name each Semitexa command you use, summ
 
 ### Handling vague requests
 
-Route through Intent Triage (`AGENTS.md` §2). Hedged → CAPTURE. Prefer natural, professional responses; use clarify-option blocks when genuinely useful.
+Route through Intent Triage (`AGENTS.md` §1). Hedged → CAPTURE. Prefer natural, professional responses; use clarify-option blocks when genuinely useful.
 
 ### When to escalate to an epic
 
@@ -545,7 +545,7 @@ Clarifications break rhythm. Ask only when:
 
 - intent is ambiguous, OR
 - `ai:task` reports `confidence: low` or `none` (low already folds in a weak score or a tie within 2 points), OR
-- the change crosses a hard guard (`AGENTS.md` §9).
+- the change crosses a hard guard (`AGENTS.md` §7).
 
 Otherwise: pick the best option, say which and why, and proceed.
 
@@ -624,7 +624,7 @@ Accepts raw FQCN or node id.
 
 | `server:restart` | Reload the RUNNING server (~16s) | **Only** before exercising it — browser, curl, E2E. Workers cache discovered classes and compiled templates for their lifetime. |
 
-**`ai:verify` does NOT need a restart.** Every check runs in a fresh CLI process that rediscovers from disk, so a file saved a second ago is already visible. Wrapping verification in `server:restart` costs ~16s around ~4s of actual work — four fifths of the cycle, for nothing. The envelope says so in `restart`.
+**Most of `ai:verify` needs no restart.** Its static checks and tests run in a fresh CLI process that rediscovers from disk, so a file saved a second ago is already visible; wrapping those in `server:restart` costs ~16s around ~4s of actual work. Its page and E2E checks exercise the running app, whose workers cache code, so restart before those (`AGENTS.md` §4). The envelope says which in `restart`.
 
 **Most `ai:*` commands emit `next_command: [{cmd, args, why}]`** in their JSON envelope — **follow the graph, don't memorize the tool list.**
 
