@@ -30,11 +30,14 @@ final class InitIsRetiredTest extends TestCase
      * init --only-docs refreshes them. An agent that read those lines ran a
      * command that is retired (tk-scaffold-doc-headers-name-the-retired-init).
      *
-     * @return iterable<string, array{string}> the docs scaffold:sync-docs keeps in step
+     * The agent docs left for semitexa/installer in step 7e of one source for
+     * bin/semitexa; its AgentDocHeadersNameTheInstallerTest holds them to the same.
+     *
+     * @return iterable<string, array{string}> the docs scaffold:sync-docs keeps in step here
      */
     public static function scaffoldDocs(): iterable
     {
-        foreach (['AGENTS.md', 'AGENTS_DOCTRINE.md', 'AI_ENTRY.md', 'AI_REFERENCE.md', 'AI_CONTEXT.md', 'CLAUDE.md', 'README.md'] as $doc) {
+        foreach (['README.md'] as $doc) {
             yield $doc => [$doc];
         }
     }
