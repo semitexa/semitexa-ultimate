@@ -49,8 +49,8 @@ final class PublishedInstallRunsTheProjectsTestsTest extends TestCase
         self::assertStringContainsString('E2E phase passed', $out);
         // Both commands ran, in the clone, in order: a CI job's checkout has no vendor/ to test with.
         self::assertSame(['install', 'test:run'], file($this->tmp . '/calls', FILE_IGNORE_NEW_LINES));
-        self::assertSame([$this->tmp . '/checkout', $this->tmp . '/checkout'], file($this->tmp . '/dirs', FILE_IGNORE_NEW_LINES));
-        $spec = (string) file_get_contents($this->tmp . '/checkout/src/modules/Hello/tests/E2E/home.spec.ts');
+        self::assertSame([$this->tmp . '/p-checkout', $this->tmp . '/p-checkout'], file($this->tmp . '/dirs', FILE_IGNORE_NEW_LINES));
+        $spec = (string) file_get_contents($this->tmp . '/p-checkout/src/modules/Hello/tests/E2E/home.spec.ts');
         self::assertStringContainsString("page.goto('/')", $spec);
         self::assertStringContainsString('toBeLessThan(400)', $spec);
     }
@@ -63,10 +63,24 @@ final class PublishedInstallRunsTheProjectsTestsTest extends TestCase
         [$exit, $out] = $this->testRun();
 
         self::assertSame(0, $exit, $out);
-        self::assertDirectoryExists($this->tmp . '/checkout/.git');
-        self::assertFileExists($this->tmp . '/checkout/bin/semitexa');
-        self::assertFileDoesNotExist($this->tmp . '/checkout/vendor/autoload.php');
-        self::assertFileDoesNotExist($this->tmp . '/checkout/.env');
+        self::assertDirectoryExists($this->tmp . '/p-checkout/.git');
+        self::assertFileExists($this->tmp . '/p-checkout/bin/semitexa');
+        self::assertFileDoesNotExist($this->tmp . '/p-checkout/vendor/autoload.php');
+        self::assertFileDoesNotExist($this->tmp . '/p-checkout/.env');
+    }
+
+    /** Independent review of #192: the guard has to be able to fail, so a project that tracks .env trips it. */
+    #[Test]
+    public function a_checkout_that_carries_env_is_not_what_a_ci_job_gets(): void
+    {
+        $this->wrapper(self::BOTH, 0);
+        file_put_contents($this->tmp . '/p/.gitignore', "/vendor/\n");
+
+        [$exit, $out] = $this->testRun();
+
+        self::assertSame(1, $exit, $out);
+        self::assertStringContainsString('the checkout carries vendor/ or .env', $out);
+        self::assertFileDoesNotExist($this->tmp . '/calls', 'nothing ran in that checkout');
     }
 
     #[Test]
@@ -120,7 +134,8 @@ final class PublishedInstallRunsTheProjectsTestsTest extends TestCase
     public function the_stage_runs_last(): void
     {
         $script = (string) file_get_contents(dirname(__DIR__, 3) . '/tools/published-install.sh');
-        preg_match_all('/^(?:\[[^\n]*\] \|\| )?stage (\S+) /m', $script, $m);
+        // Any call, behind a guard of either form or indented in a block (review of #192).
+        preg_match_all('/^[ \t]*(?:[^#\n]*(?:\|\||&&) )?stage ([a-z][\w-]*) [a-z_]+/m', $script, $m);
 
         self::assertGreaterThan(5, count($m[1]), 'the stage list was read');
         self::assertSame('test-run', end($m[1]), 'stages: ' . implode(', ', $m[1]));
@@ -142,7 +157,7 @@ final class PublishedInstallRunsTheProjectsTestsTest extends TestCase
         $script = (string) file_get_contents(dirname(__DIR__, 3) . '/tools/published-install.sh');
         self::assertSame(1, preg_match('/^test_run\(\) \{\n.*?^\}$/ms', $script, $m), 'published-install.sh has no test_run()');
 
-        $run = 'PROJECT=' . escapeshellarg($this->tmp . '/p') . ' WORKDIR=' . escapeshellarg($this->tmp) . "\n"
+        $run = 'PROJECT=' . escapeshellarg($this->tmp . '/p') . ' WORKDIR=' . escapeshellarg($this->tmp) . " NAME=p\n"
             . 'export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1' . "\n" . $m[0] . "\ntest_run\n";
         exec('bash -c ' . escapeshellarg($run) . ' 2>&1', $output, $exit);
 

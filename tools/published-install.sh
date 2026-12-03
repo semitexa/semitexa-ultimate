@@ -246,7 +246,8 @@ agent_docs() {
 # first, or the Playwright phase would pass by finding none.
 # Proven 03.12 on runs 47014070733, 47017602221 and 47020771571 (44 s in a checkout).
 test_run() {
-    local co="$WORKDIR/checkout" out status
+    # Named after the run, so two runs on one host do not share a compose project.
+    local co="$WORKDIR/$NAME-checkout" out status
     mkdir -p "$PROJECT/src/modules/Hello/tests/E2E" || return 1
     cat > "$PROJECT/src/modules/Hello/tests/E2E/home.spec.ts" <<'SPEC' || return 1
 import { test, expect } from '@playwright/test';
@@ -272,10 +273,11 @@ SPEC
 
 cleanup() {
     [ "$KEEP" -eq 1 ] && return 0
-    # The test-run stage's checkout runs containers of its own.
-    if [ -d "$WORKDIR/checkout" ]; then
-        (cd "$WORKDIR/checkout" && docker compose down -v --remove-orphans --rmi local > /dev/null 2>&1)
-        rm -rf "$WORKDIR/checkout" 2> /dev/null || docker run --rm -v "$WORKDIR":/w alpine rm -rf /w/checkout
+    # The test-run stage's checkout runs containers of its own (install and
+    # test:run register nothing outside it: only server:start reconciles an app).
+    if [ -d "$WORKDIR/$NAME-checkout" ]; then
+        (cd "$WORKDIR/$NAME-checkout" && docker compose down -v --remove-orphans --rmi local > /dev/null 2>&1)
+        rm -rf "$WORKDIR/$NAME-checkout" 2> /dev/null || docker run --rm -v "$WORKDIR":/w alpine rm -rf "/w/$NAME-checkout"
     fi
     [ -d "$PROJECT" ] || return 0
     (
