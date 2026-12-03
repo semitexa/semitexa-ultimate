@@ -101,6 +101,30 @@ final class PublishedInstallDindTest extends TestCase
     }
 
     #[Test]
+    public function an_option_without_its_value_is_a_usage_error_not_a_loop(): void
+    {
+        // CodeRabbit, #193: `shift 2` past the end looped forever.
+        $script = dirname(__DIR__, 3) . '/tools/published-install-dind.sh';
+        foreach (['--out', '--expect-version'] as $option) {
+            exec(sprintf('PATH=%s:"$PATH" DOCKER_LOG=%s timeout 10 bash %s %s 2>&1', escapeshellarg($this->tmp . '/bin'), escapeshellarg($this->tmp . '/docker.log'), escapeshellarg($script), $option), $output, $exit);
+            self::assertSame(2, $exit, $option . ': ' . implode("\n", $output));
+        }
+        self::assertFileDoesNotExist($this->tmp . '/docker.log', 'nothing started');
+    }
+
+    #[Test]
+    public function a_relative_out_is_mounted_as_the_directory_not_a_volume(): void
+    {
+        // CodeRabbit, #193: `-v results:/out` names a Docker volume.
+        $script = dirname(__DIR__, 3) . '/tools/published-install-dind.sh';
+        exec(sprintf('cd %s && PATH=%s:"$PATH" DOCKER_LOG=%s bash %s --out results >/dev/null 2>&1', escapeshellarg($this->tmp), escapeshellarg($this->tmp . '/bin'), escapeshellarg($this->tmp . '/docker.log'), escapeshellarg($script)), $ignored, $exit);
+
+        self::assertSame(0, $exit);
+        $copy = self::call(file($this->tmp . '/docker.log', FILE_IGNORE_NEW_LINES) ?: [], ':/out ');
+        self::assertStringContainsString('-v ' . realpath($this->tmp . '/results') . ':/out ', $copy);
+    }
+
+    #[Test]
     public function the_page_stage_reaches_the_app_on_the_named_host(): void
     {
         $script = (string) file_get_contents(dirname(__DIR__, 3) . '/tools/published-install.sh');

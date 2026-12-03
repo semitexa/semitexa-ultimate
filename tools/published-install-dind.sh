@@ -33,14 +33,20 @@ OUT=''
 KEEP=0
 while [ $# -gt 0 ]; do
     case "$1" in
-        --expect-version) EXPECT=${2:-}; shift 2 ;;
-        --out) OUT=${2:-}; shift 2 ;;
+        --expect-version|--out)
+            # An option with no value is a usage error: `shift 2` past the
+            # end fails and leaves the arguments as they are (review, #193).
+            [ $# -ge 2 ] && [ -n "$2" ] || { echo "$1 needs a value" >&2; exit 2; }
+            if [ "$1" = --out ]; then OUT=$2; else EXPECT=$2; fi
+            shift 2 ;;
         --keep) KEEP=1; shift ;;
         *) echo "unknown option: $1" >&2; exit 2 ;;
     esac
 done
 OUT=${OUT:-$(mktemp -d)}
-mkdir -p "$OUT"
+mkdir -p "$OUT" || exit 1
+# Absolute: `-v results:/out` would name a Docker volume, not this directory (review, #193).
+OUT=$(cd "$OUT" && pwd) || exit 1
 GATE_DIR=$(cd "$(dirname "$0")" && pwd)
 
 cleanup() {
