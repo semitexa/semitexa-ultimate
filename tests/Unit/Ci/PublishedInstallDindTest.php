@@ -87,6 +87,7 @@ final class PublishedInstallDindTest extends TestCase
         $job = self::call($calls, 'published-install.sh');
         self::assertStringContainsString('DOCKER_HOST=tcp://docker:2375', $job, 'the job has no daemon of its own');
         self::assertStringContainsString('SEMITEXA_APP_HOST=docker', $job, 'a published port is on the daemon\'s host');
+        self::assertStringContainsString('SWOOLE_BIND=0.0.0.0', $job, 'the app\'s port faces the job, not only the daemon\'s loopback');
         self::assertStringContainsString('EXPECT=2026.12.03.1851', $job);
         self::assertMatchesRegularExpression('#-v \S+-builds:/builds #', $job, 'the same /builds as the service');
         self::assertStringContainsString('--workdir /builds/published-install', $job, 'the project lives where the daemon sees it');

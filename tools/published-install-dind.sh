@@ -84,8 +84,12 @@ if docker exec "$RUN_ID-docker" grep -q '^/usr/sbin/mysqld ' /sys/kernel/securit
 fi
 
 # The job: the same /builds, the daemon over TCP, the gate read-only.
+# SWOOLE_BIND=0.0.0.0, as a GitLab job sets it in its variables: the app's port
+# is published on 127.0.0.1 by default, the daemon's own loopback, which the
+# job (another container) never reaches. Compose reads it from the environment
+# over .env, so the project's files stay as the install wrote them.
 docker run --rm --network "$RUN_ID" \
-    -e DOCKER_HOST=tcp://docker:2375 -e SEMITEXA_APP_HOST=docker -e EXPECT="$EXPECT" \
+    -e DOCKER_HOST=tcp://docker:2375 -e SEMITEXA_APP_HOST=docker -e SWOOLE_BIND=0.0.0.0 -e EXPECT="$EXPECT" \
     -v "$RUN_ID-builds:/builds" -v "$GATE_DIR:/gate:ro" -w /builds \
     "$JOB_IMAGE" sh -c '
         for i in $(seq 1 60); do docker info >/dev/null 2>&1 && break; sleep 1; done
