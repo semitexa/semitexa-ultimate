@@ -79,7 +79,7 @@ final class PublishedInstallDindTest extends TestCase
         [$exit, $calls] = $this->runGate(0);
 
         self::assertSame(0, $exit, implode("\n", $calls));
-        $service = self::call($calls, 'docker:27-dind');
+        $service = self::call($calls, 'docker:29-dind');
         self::assertStringContainsString('--privileged', $service);
         self::assertStringContainsString('--network-alias docker', $service, 'GitLab names the service docker');
         self::assertMatchesRegularExpression('#-v \S+-builds:/builds #', $service);

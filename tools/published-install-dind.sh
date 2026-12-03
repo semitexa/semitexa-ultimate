@@ -26,8 +26,11 @@
 {
 set -uo pipefail
 
-DIND_IMAGE=docker:27-dind
-JOB_IMAGE=docker:27-cli
+# Current Docker, as make:ci writes it. docker:27-cli carries Compose v2.33,
+# which hands a relative `compose run -v` to the daemon as a volume name and
+# failed the E2E seeding (tk-e2e-mounts-on-older-compose).
+DIND_IMAGE=docker:29-dind
+JOB_IMAGE=docker:29-cli
 RUN_ID="semitexa-dind-$$"
 EXPECT=''
 OUT=''
