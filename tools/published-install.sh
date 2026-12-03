@@ -246,6 +246,10 @@ agent_docs() {
 # first, or the Playwright phase would pass by finding none.
 # Proven 03.12 on runs 47014070733, 47017602221 and 47020771571 (44 s in a checkout).
 test_run() {
+    # A caller's GIT_DIR or GIT_WORK_TREE would point the git commands below at
+    # the caller's repository: commit the new project into it, clone from it
+    # (review of #192). This stage's git is the new project's only.
+    unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR
     # Named after the run, so two runs on one host do not share a compose project.
     local co="$WORKDIR/$NAME-checkout" out status
     mkdir -p "$PROJECT/src/modules/Hello/tests/E2E" || return 1

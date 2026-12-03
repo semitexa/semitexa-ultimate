@@ -83,6 +83,23 @@ final class PublishedInstallRunsTheProjectsTestsTest extends TestCase
         self::assertFileDoesNotExist($this->tmp . '/calls', 'nothing ran in that checkout');
     }
 
+    /** Review of #192: a caller's GIT_DIR must not receive the new project's commit. */
+    #[Test]
+    public function a_callers_git_dir_is_left_alone(): void
+    {
+        $this->wrapper(self::BOTH, 0);
+        $caller = $this->tmp . '/caller';
+        mkdir($caller);
+        exec('git -C ' . escapeshellarg($caller) . ' init -q 2>&1');
+
+        [$exit, $out] = $this->testRun('export GIT_DIR=' . escapeshellarg($caller . '/.git') . ' GIT_WORK_TREE=' . escapeshellarg($caller));
+
+        self::assertSame(0, $exit, $out);
+        exec('git -C ' . escapeshellarg($caller) . ' rev-parse --verify -q HEAD', $head, $noCommit);
+        self::assertNotSame(0, $noCommit, 'the caller\'s repository got a commit: ' . implode(' ', $head));
+        self::assertFileExists($this->tmp . '/p-checkout/src/modules/Hello/tests/E2E/home.spec.ts', 'the clone is of the new project');
+    }
+
     #[Test]
     public function a_failing_install_in_the_checkout_fails_before_the_tests(): void
     {
@@ -152,13 +169,13 @@ final class PublishedInstallRunsTheProjectsTestsTest extends TestCase
     }
 
     /** @return array{int, string} */
-    private function testRun(): array
+    private function testRun(string $before = ''): array
     {
         $script = (string) file_get_contents(dirname(__DIR__, 3) . '/tools/published-install.sh');
         self::assertSame(1, preg_match('/^test_run\(\) \{\n.*?^\}$/ms', $script, $m), 'published-install.sh has no test_run()');
 
         $run = 'PROJECT=' . escapeshellarg($this->tmp . '/p') . ' WORKDIR=' . escapeshellarg($this->tmp) . " NAME=p\n"
-            . 'export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1' . "\n" . $m[0] . "\ntest_run\n";
+            . 'export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1' . "\n" . $before . "\n" . $m[0] . "\ntest_run\n";
         exec('bash -c ' . escapeshellarg($run) . ' 2>&1', $output, $exit);
 
         return [$exit, implode("\n", $output)];
