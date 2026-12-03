@@ -17,7 +17,7 @@
         "semitexa/core": "2026.12.03.0000",
         "semitexa/update": "2026.12.01.1406",
         "semitexa/installer": "2026.12.03.1248",
-        "semitexa/docs": "2026.12.03.0755",
+        "semitexa/docs": "2026.12.03.1851",
         "semitexa/auth": "2026.11.17.0406",
         "semitexa/authorization": "2026.11.16.1329",
         "semitexa/rbac": "2026.11.06.0513",
@@ -27,7 +27,7 @@
         "semitexa/cache": "2026.11.10.0849",
         "semitexa/storage": "2026.10.29.1052",
         "semitexa/ssr": "2026.12.02.2150",
-        "semitexa/dev": "2026.12.03.0755",
+        "semitexa/dev": "2026.12.03.1851",
         "semitexa/tenancy": "2026.11.23.0659",
         "semitexa/locale": "2026.10.29.1052",
         "semitexa/orm": "2026.11.25.1338",
@@ -40,10 +40,10 @@
         "semitexa/ledger": "2026.11.23.0659",
         "semitexa/project-graph": "2026.12.02.1826",
         "semitexa/theme": "2026.11.07.1841",
-        "semitexa/platform-ui": "2026.12.02.0845",
+        "semitexa/platform-ui": "2026.12.03.1851",
         "semitexa/platform-user": "2026.10.29.1052",
         "semitexa/platform-settings": "2026.11.23.0659",
-        "semitexa/crud": "2026.11.17.1407"
+        "semitexa/crud": "2026.12.03.1851"
     },
     "require-dev": {
         "phpstan/phpstan": "2.1.40",
