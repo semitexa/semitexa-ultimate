@@ -30,7 +30,10 @@ final class PublishedInstallDindTest extends TestCase
             #!/usr/bin/env bash
             # One line per call: the job's script argument spans lines.
             { printf '%s' "$*" | tr '\n' ' '; echo; } >> "$DOCKER_LOG"
-            case "$*" in *published-install.sh*) exit "${JOB_EXIT:-0}" ;; esac
+            case "$*" in
+                *published-install.sh*) exit "${JOB_EXIT:-0}" ;;
+                *apparmor/profiles*) exit "${MYSQLD_PROFILE:-1}" ;;
+            esac
             exit 0
             SH);
         chmod($this->tmp . '/bin/docker', 0755);
@@ -122,6 +125,21 @@ final class PublishedInstallDindTest extends TestCase
         self::assertSame(0, $exit);
         $copy = self::call(file($this->tmp . '/docker.log', FILE_IGNORE_NEW_LINES) ?: [], ':/out ');
         self::assertStringContainsString('-v ' . realpath($this->tmp . '/results') . ':/out ', $copy);
+    }
+
+    #[Test]
+    public function a_host_mysqld_apparmor_profile_stops_the_run_before_the_job_and_says_how_to_lift_it(): void
+    {
+        // Fable, #193: the host profile confines the nested mysqld, which then
+        // refuses /etc/my.cnf and never turns healthy.
+        $script = dirname(__DIR__, 3) . '/tools/published-install-dind.sh';
+        exec(sprintf('PATH=%s:"$PATH" DOCKER_LOG=%s MYSQLD_PROFILE=0 bash %s --out %s 2>&1', escapeshellarg($this->tmp . '/bin'), escapeshellarg($this->tmp . '/docker.log'), escapeshellarg($script), escapeshellarg($this->tmp . '/out')), $output, $exit);
+
+        self::assertSame(3, $exit, implode("\n", $output));
+        self::assertStringContainsString('apparmor_parser -R /etc/apparmor.d/usr.sbin.mysqld', implode("\n", $output));
+        $calls = file($this->tmp . '/docker.log', FILE_IGNORE_NEW_LINES) ?: [];
+        self::assertSame([], array_values(array_filter($calls, static fn (string $c): bool => str_contains($c, 'published-install.sh'))), 'the job never ran');
+        self::call($calls, 'rm -fv');
     }
 
     #[Test]

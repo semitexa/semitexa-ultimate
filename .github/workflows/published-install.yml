@@ -137,6 +137,17 @@ jobs:
       - name: Check out the gate
         uses: actions/checkout@v4
 
+      # The runner image's mysql-server ships an AppArmor profile for
+      # /usr/sbin/mysqld that would confine the MySQL nested under dind
+      # (tools/published-install-dind.sh says why). A GitLab runner host
+      # without a host MySQL has none.
+      - name: Unload the host's mysqld AppArmor profile
+        run: |
+          if [ -e /etc/apparmor.d/usr.sbin.mysqld ]; then
+            sudo ln -sf /etc/apparmor.d/usr.sbin.mysqld /etc/apparmor.d/disable/
+            sudo apparmor_parser -R /etc/apparmor.d/usr.sbin.mysqld || true
+          fi
+
       - name: Install and test under docker:dind
         env:
           EXPECT_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || inputs.expect_version || '' }}

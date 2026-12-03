@@ -20,7 +20,8 @@
 #   --out             where summary.txt and logs/ are copied (default: a temp dir)
 #   --keep            leave the dind service, its network and volume behind
 #
-# Exit status is tools/published-install.sh's own.
+# Exit status is tools/published-install.sh's own; 3 when the host enforces an
+# AppArmor profile for /usr/sbin/mysqld (see below).
 # ─────────────────────────────────────────────────────────────────────────────
 {
 set -uo pipefail
@@ -66,6 +67,21 @@ docker volume create "$RUN_ID-builds" >/dev/null || exit 1
 # as GitLab's docs show for a dind service reached at tcp://docker:2375.
 docker run -d --privileged --name "$RUN_ID-docker" --network "$RUN_ID" --network-alias docker \
     -e DOCKER_TLS_CERTDIR= -v "$RUN_ID-builds:/builds" "$DIND_IMAGE" >/dev/null || exit 1
+
+# A host AppArmor profile for /usr/sbin/mysqld (Ubuntu's mysql-server ships
+# one, and GitHub's runner images carry it) attaches to a mysqld nested in a
+# privileged dind: its containers run unconfined, and an unconfined exec picks
+# up a path-attached host profile. It refuses /etc/my.cnf, so MySQL starts on
+# its compiled-in socket and never turns healthy. Fable found it (strace:
+# openat /etc/my.cnf EACCES as root). A host condition, not the project's:
+# say so and stop, rather than change host security from a test script.
+for i in $(seq 1 60); do docker exec "$RUN_ID-docker" docker info >/dev/null 2>&1 && break; sleep 1; done
+if docker exec "$RUN_ID-docker" grep -q '^/usr/sbin/mysqld ' /sys/kernel/security/apparmor/profiles 2>/dev/null; then
+    echo "This host enforces an AppArmor profile for /usr/sbin/mysqld, which also confines the MySQL nested under dind." >&2
+    echo "Unload it first (as root):" >&2
+    echo "  ln -sf /etc/apparmor.d/usr.sbin.mysqld /etc/apparmor.d/disable/ && apparmor_parser -R /etc/apparmor.d/usr.sbin.mysqld" >&2
+    exit 3
+fi
 
 # The job: the same /builds, the daemon over TCP, the gate read-only.
 docker run --rm --network "$RUN_ID" \
