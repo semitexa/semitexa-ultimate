@@ -28,7 +28,7 @@
 #
 # Stages, in the order the README promises them: prerequisites, packagist,
 # installer-image, install (curl | bash -s <name> --start), page, orm-sync,
-# self-test, cli, pins, agent-docs. The first failing stage stops the run; a summary table is printed
+# self-test, cli, pins, agent-docs, test-run. The first failing stage stops the run; a summary table is printed
 # last and written to <workdir>/summary.txt, with every stage's output in
 # <workdir>/logs/. Exit status is non-zero when any stage failed.
 # ─────────────────────────────────────────────────────────────────────────────
@@ -237,8 +237,52 @@ agent_docs() {
     return "$bad"
 }
 
+# A new project's own checks on this runner, the way a CI job would run them
+# (idea-projects-get-ci-for-their-own-host): a GitHub-hosted runner is a plain VM
+# with a Docker daemon, nothing Semitexa-specific. A CI job starts from a clean
+# checkout of the project's repository (no vendor/, no .env, nothing started), so
+# the project is cloned and the two commands run there: bin/semitexa install,
+# then bin/semitexa test:run. The project ships no E2E spec, so one is committed
+# first, or the Playwright phase would pass by finding none.
+# Proven 03.12 on runs 47014070733, 47017602221 and 47020771571 (44 s in a checkout).
+test_run() {
+    # A caller's GIT_DIR or GIT_WORK_TREE would point the git commands below at
+    # the caller's repository: commit the new project into it, clone from it
+    # (review of #192). This stage's git is the new project's only.
+    unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR
+    # Named after the run, so two runs on one host do not share a compose project.
+    local co="$WORKDIR/$NAME-checkout" out status
+    mkdir -p "$PROJECT/src/modules/Hello/tests/E2E" || return 1
+    cat > "$PROJECT/src/modules/Hello/tests/E2E/home.spec.ts" <<'SPEC' || return 1
+import { test, expect } from '@playwright/test';
+
+test('the home page answers', async ({ page }) => {
+    const res = await page.goto('/');
+    expect(res?.status()).toBeLessThan(400);
+});
+SPEC
+    (cd "$PROJECT" && { [ -d .git ] || git init -q; } && git add -A \
+        && git -c user.name=published-install -c user.email=published-install@example.invalid commit -q --allow-empty -m 'the project as a CI checks it out') || { echo 'could not commit the new project'; return 1; }
+    rm -rf "$co" && git clone -q "$PROJECT" "$co" || { echo 'could not clone the new project'; return 1; }
+    [ ! -e "$co/vendor" ] && [ ! -e "$co/.env" ] || { echo 'the checkout carries vendor/ or .env: it is not what a CI job gets'; return 1; }
+    (cd "$co" && sh bin/semitexa install) || { echo 'bin/semitexa install failed in a clean checkout'; return 1; }
+    out=$(cd "$co" && sh bin/semitexa test:run 2>&1)
+    status=$?
+    printf '%s\n' "$out"
+    [ "$status" -eq 0 ] || return "$status"
+    # Both phases ran: a run that skipped E2E is not the proof this stage is for.
+    printf '%s\n' "$out" | grep -q 'PHPUnit phase passed' || { echo 'test:run passed without its PHPUnit phase'; return 1; }
+    printf '%s\n' "$out" | grep -q 'E2E phase passed' || { echo 'test:run passed without running the E2E spec'; return 1; }
+}
+
 cleanup() {
     [ "$KEEP" -eq 1 ] && return 0
+    # The test-run stage's checkout runs containers of its own (install and
+    # test:run register nothing outside it: only server:start reconciles an app).
+    if [ -d "$WORKDIR/$NAME-checkout" ]; then
+        (cd "$WORKDIR/$NAME-checkout" && docker compose down -v --remove-orphans --rmi local > /dev/null 2>&1)
+        rm -rf "$WORKDIR/$NAME-checkout" 2> /dev/null || docker run --rm -v "$WORKDIR":/w alpine rm -rf "/w/$NAME-checkout"
+    fi
     [ -d "$PROJECT" ] || return 0
     (
         cd "$PROJECT" || exit 0
@@ -262,6 +306,7 @@ stage self-test in_project sh bin/semitexa self-test
 stage cli in_project sh bin/semitexa list
 [ -z "$EXPECT_VERSION" ] || stage pins pins
 stage agent-docs agent_docs
+stage test-run test_run
 
 echo
 echo "published install, $(date -u +%Y-%m-%dT%H:%M:%SZ):"
