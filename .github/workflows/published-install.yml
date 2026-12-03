@@ -26,11 +26,13 @@ on:
     branches: [develop, master]
     paths:
       - tools/published-install.sh
+      - tools/published-install-dind.sh
       - tools/upgrade-from-previous.sh
       - .github/workflows/published-install.yml
   pull_request:
     paths:
       - tools/published-install.sh
+      - tools/published-install-dind.sh
       - tools/upgrade-from-previous.sh
       - .github/workflows/published-install.yml
   schedule:
@@ -122,4 +124,44 @@ jobs:
             ${{ runner.temp }}/upgrade/summary.txt
             ${{ runner.temp }}/upgrade/logs/
             ${{ runner.temp }}/upgrade.out
+          if-no-files-found: warn
+
+  # The same install and test:run on a GitLab-style container runner: no
+  # daemon in the job, a privileged docker:dind service over TCP, one /builds
+  # volume for both (tools/published-install-dind.sh). It proves the shape
+  # `make:ci --host=gitlab` writes for the docker executor.
+  dind:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out the gate
+        uses: actions/checkout@v4
+
+      - name: Install and test under docker:dind
+        env:
+          EXPECT_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || inputs.expect_version || '' }}
+        run: |
+          set -o pipefail
+          tools/published-install-dind.sh ${EXPECT_VERSION:+--expect-version "$EXPECT_VERSION"} \
+            --out "$RUNNER_TEMP/dind" | tee "$RUNNER_TEMP/dind.out"
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo '### Published install under docker:dind'
+            echo '```'
+            cat "$RUNNER_TEMP/dind/summary.txt" 2>/dev/null || echo 'no summary: the gate did not start'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dind-logs
+          path: |
+            ${{ runner.temp }}/dind/summary.txt
+            ${{ runner.temp }}/dind/logs/
+            ${{ runner.temp }}/dind.out
           if-no-files-found: warn

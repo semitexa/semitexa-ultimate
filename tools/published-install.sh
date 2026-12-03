@@ -25,6 +25,9 @@
 #
 # Environment:
 #   SEMITEXA_INSTALL_URL   the install.sh to run (default https://semitexa.com/install.sh)
+#   SEMITEXA_APP_HOST      where the app's published port is reached (default
+#                          localhost); under docker:dind it is the daemon's
+#                          host, as on GitLab (tools/published-install-dind.sh)
 #
 # Stages, in the order the README promises them: prerequisites, packagist,
 # installer-image, install (curl | bash -s <name> --start), page, orm-sync,
@@ -38,6 +41,7 @@ set -u
 {
 
 INSTALL_URL=${SEMITEXA_INSTALL_URL:-https://semitexa.com/install.sh}
+APP_HOST=${SEMITEXA_APP_HOST:-localhost}
 EXPECT_VERSION=''
 WORKDIR=''
 KEEP=0
@@ -170,9 +174,9 @@ page() {
     p=$(port)
     [ -n "$p" ] || { echo 'no SWOOLE_PORT in the project .env'; return 1; }
     # The first request after a start can land while workers are still booting.
-    body=$(curl -fsS --retry 30 --retry-connrefused --retry-delay 2 --retry-all-errors "http://localhost:$p/") || { echo "GET http://localhost:$p/ failed"; return 1; }
+    body=$(curl -fsS --retry 30 --retry-connrefused --retry-delay 2 --retry-all-errors "http://$APP_HOST:$p/") || { echo "GET http://$APP_HOST:$p/ failed"; return 1; }
     printf '%s' "$body" | grep -q -i '<title>[^<]*Semitexa' || { echo 'the home page has no Semitexa title:'; printf '%s' "$body" | head -c 600; return 1; }
-    echo "GET http://localhost:$p/ answered the Semitexa home page"
+    echo "GET http://$APP_HOST:$p/ answered the Semitexa home page"
 }
 
 in_project() { cd "$PROJECT" && "$@"; }
