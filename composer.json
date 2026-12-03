@@ -16,7 +16,7 @@
         "php": "^8.4",
         "semitexa/core": "2026.12.03.0000",
         "semitexa/update": "2026.12.01.1406",
-        "semitexa/installer": "2026.12.03.0755",
+        "semitexa/installer": "2026.12.03.1248",
         "semitexa/docs": "2026.12.03.0755",
         "semitexa/auth": "2026.11.17.0406",
         "semitexa/authorization": "2026.11.16.1329",
