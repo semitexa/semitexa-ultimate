@@ -28,7 +28,7 @@
 #
 # Stages, in the order the README promises them: prerequisites, packagist,
 # installer-image, install (curl | bash -s <name> --start), page, orm-sync,
-# self-test, cli, pins, agent-docs. The first failing stage stops the run; a summary table is printed
+# self-test, cli, pins, agent-docs, test-run. The first failing stage stops the run; a summary table is printed
 # last and written to <workdir>/summary.txt, with every stage's output in
 # <workdir>/logs/. Exit status is non-zero when any stage failed.
 # ─────────────────────────────────────────────────────────────────────────────
@@ -237,6 +237,31 @@ agent_docs() {
     return "$bad"
 }
 
+# A new project's own checks on this runner, the way any CI would run them
+# (idea-projects-get-ci-for-their-own-host): a GitHub-hosted runner is a plain VM
+# with a Docker daemon, nothing Semitexa-specific. The project ships no E2E spec,
+# so one is written first, or the Playwright phase would pass by finding none.
+# Proven 03.12 on runs 47014070733 and 47017602221 (52 s with both phases).
+test_run() {
+    mkdir -p "$PROJECT/src/modules/Hello/tests/E2E" || return 1
+    cat > "$PROJECT/src/modules/Hello/tests/E2E/home.spec.ts" <<'SPEC' || return 1
+import { test, expect } from '@playwright/test';
+
+test('the home page answers', async ({ page }) => {
+    const res = await page.goto('/');
+    expect(res?.status()).toBeLessThan(400);
+});
+SPEC
+    local out status
+    out=$(cd "$PROJECT" && sh bin/semitexa test:run 2>&1)
+    status=$?
+    printf '%s\n' "$out"
+    [ "$status" -eq 0 ] || return "$status"
+    # Both phases ran: a run that skipped E2E is not the proof this stage is for.
+    printf '%s\n' "$out" | grep -q 'PHPUnit phase passed' || { echo 'test:run passed without its PHPUnit phase'; return 1; }
+    printf '%s\n' "$out" | grep -q 'E2E phase passed' || { echo 'test:run passed without running the E2E spec'; return 1; }
+}
+
 cleanup() {
     [ "$KEEP" -eq 1 ] && return 0
     [ -d "$PROJECT" ] || return 0
@@ -262,6 +287,7 @@ stage self-test in_project sh bin/semitexa self-test
 stage cli in_project sh bin/semitexa list
 [ -z "$EXPECT_VERSION" ] || stage pins pins
 stage agent-docs agent_docs
+stage test-run test_run
 
 echo
 echo "published install, $(date -u +%Y-%m-%dT%H:%M:%SZ):"
