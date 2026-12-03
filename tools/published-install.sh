@@ -28,7 +28,7 @@
 #
 # Stages, in the order the README promises them: prerequisites, packagist,
 # installer-image, install (curl | bash -s <name> --start), page, orm-sync,
-# self-test, cli, pins. The first failing stage stops the run; a summary table is printed
+# self-test, cli, pins, agent-docs. The first failing stage stops the run; a summary table is printed
 # last and written to <workdir>/summary.txt, with every stage's output in
 # <workdir>/logs/. Exit status is non-zero when any stage failed.
 # ─────────────────────────────────────────────────────────────────────────────
@@ -214,6 +214,29 @@ EOF
     return "$bad"
 }
 
+# The six agent docs, from step 7e of one source for bin/semitexa: the installer
+# writes each into a new project (ultimate no longer carries them), so each must be
+# there, byte for byte the copy the project's installer package ships. Release
+# 2026.12.03.0000 was checked by hand (Fable's condition); this is that check.
+agent_docs() {
+    local doc shipped bad=0
+    for doc in AGENTS.md AGENTS_DOCTRINE.md AI_CONTEXT.md AI_ENTRY.md AI_REFERENCE.md CLAUDE.md; do
+        shipped="$PROJECT/vendor/semitexa/installer/scaffold/$doc"
+        if [ ! -s "$PROJECT/$doc" ]; then
+            echo "$doc: missing or empty in the new project"
+            bad=1
+        elif [ ! -f "$shipped" ]; then
+            echo "$doc: vendor/semitexa/installer/scaffold ships no $doc to compare with"
+            bad=1
+        elif ! cmp -s "$PROJECT/$doc" "$shipped"; then
+            echo "$doc: differs from the copy semitexa/installer ships"
+            bad=1
+        fi
+    done
+    [ "$bad" -eq 0 ] && echo 'the six agent docs are the installer'"'"'s'
+    return "$bad"
+}
+
 cleanup() {
     [ "$KEEP" -eq 1 ] && return 0
     [ -d "$PROJECT" ] || return 0
@@ -238,6 +261,7 @@ stage orm-sync in_project sh bin/semitexa orm:sync
 stage self-test in_project sh bin/semitexa self-test
 stage cli in_project sh bin/semitexa list
 [ -z "$EXPECT_VERSION" ] || stage pins pins
+stage agent-docs agent_docs
 
 echo
 echo "published install, $(date -u +%Y-%m-%dT%H:%M:%SZ):"
