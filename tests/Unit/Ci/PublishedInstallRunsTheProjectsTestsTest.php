@@ -11,8 +11,10 @@ use PHPUnit\Framework\TestCase;
  * idea-projects-get-ci-for-their-own-host: a new project's own checks,
  * bin/semitexa test:run, run on a plain CI runner. The published install now
  * does that on every release, so a wrapper change that breaks it there fails
- * the release check. test_run() is run as the script has it, with the project's
- * bin/semitexa replaced by a stub that prints what the real one would.
+ * the release check. A CI job starts from a clean checkout, so the stage clones
+ * the project and runs bin/semitexa install, then test:run, there. test_run() is
+ * run as the script has it, with the project's bin/semitexa replaced by a stub
+ * that records its commands and prints what the real one would.
  */
 final class PublishedInstallRunsTheProjectsTestsTest extends TestCase
 {
@@ -23,7 +25,12 @@ final class PublishedInstallRunsTheProjectsTestsTest extends TestCase
     protected function setUp(): void
     {
         $this->tmp = sys_get_temp_dir() . '/test-run-' . bin2hex(random_bytes(4));
-        mkdir($this->tmp . '/bin', 0777, true);
+        mkdir($this->tmp . '/p/bin', 0777, true);
+        // What a CI checkout must not carry: both ignored, as the scaffold's .gitignore has them.
+        file_put_contents($this->tmp . '/p/.gitignore', "/vendor/\n.env\n");
+        mkdir($this->tmp . '/p/vendor');
+        file_put_contents($this->tmp . '/p/vendor/autoload.php', "<?php\n");
+        file_put_contents($this->tmp . '/p/.env', "SECRET=1\n");
     }
 
     protected function tearDown(): void
@@ -40,9 +47,38 @@ final class PublishedInstallRunsTheProjectsTestsTest extends TestCase
 
         self::assertSame(0, $exit, $out);
         self::assertStringContainsString('E2E phase passed', $out);
-        $spec = (string) file_get_contents($this->tmp . '/src/modules/Hello/tests/E2E/home.spec.ts');
+        // Both commands ran, in the clone, in order: a CI job's checkout has no vendor/ to test with.
+        self::assertSame(['install', 'test:run'], file($this->tmp . '/calls', FILE_IGNORE_NEW_LINES));
+        self::assertSame([$this->tmp . '/checkout', $this->tmp . '/checkout'], file($this->tmp . '/dirs', FILE_IGNORE_NEW_LINES));
+        $spec = (string) file_get_contents($this->tmp . '/checkout/src/modules/Hello/tests/E2E/home.spec.ts');
         self::assertStringContainsString("page.goto('/')", $spec);
         self::assertStringContainsString('toBeLessThan(400)', $spec);
+    }
+
+    #[Test]
+    public function the_checkout_has_neither_vendor_nor_env(): void
+    {
+        $this->wrapper(self::BOTH, 0);
+
+        [$exit, $out] = $this->testRun();
+
+        self::assertSame(0, $exit, $out);
+        self::assertDirectoryExists($this->tmp . '/checkout/.git');
+        self::assertFileExists($this->tmp . '/checkout/bin/semitexa');
+        self::assertFileDoesNotExist($this->tmp . '/checkout/vendor/autoload.php');
+        self::assertFileDoesNotExist($this->tmp . '/checkout/.env');
+    }
+
+    #[Test]
+    public function a_failing_install_in_the_checkout_fails_before_the_tests(): void
+    {
+        $this->wrapper(self::BOTH, 0, installExit: 1);
+
+        [$exit, $out] = $this->testRun();
+
+        self::assertSame(1, $exit, $out);
+        self::assertStringContainsString('bin/semitexa install failed in a clean checkout', $out);
+        self::assertSame(['install'], file($this->tmp . '/calls', FILE_IGNORE_NEW_LINES));
     }
 
     #[Test]
@@ -79,17 +115,25 @@ final class PublishedInstallRunsTheProjectsTestsTest extends TestCase
         self::assertStringContainsString('test:run passed without its PHPUnit phase', $out);
     }
 
+    /** Review of ultimate#192: a stage added after it must fail this, so the stage list is read whole. */
     #[Test]
     public function the_stage_runs_last(): void
     {
         $script = (string) file_get_contents(dirname(__DIR__, 3) . '/tools/published-install.sh');
+        preg_match_all('/^(?:\[[^\n]*\] \|\| )?stage (\S+) /m', $script, $m);
 
-        self::assertMatchesRegularExpression('/^stage agent-docs agent_docs\nstage test-run test_run\n\n?\S/m', $script);
+        self::assertGreaterThan(5, count($m[1]), 'the stage list was read');
+        self::assertSame('test-run', end($m[1]), 'stages: ' . implode(', ', $m[1]));
+        self::assertSame(1, preg_match_all('/^stage test-run test_run$/m', $script));
     }
 
-    private function wrapper(string $prints, int $exit): void
+    private function wrapper(string $prints, int $exit, int $installExit = 0): void
     {
-        file_put_contents($this->tmp . '/bin/semitexa', '[ "$1" = test:run ] || exit 9' . "\ncat <<'OUT'\n" . $prints . "OUT\nexit {$exit}\n");
+        $calls = escapeshellarg($this->tmp . '/calls');
+        $dirs = escapeshellarg($this->tmp . '/dirs');
+        file_put_contents($this->tmp . '/p/bin/semitexa', "echo \"\$1\" >> {$calls}; pwd >> {$dirs}\n"
+            . "[ \"\$1\" = install ] && exit {$installExit}\n"
+            . '[ "$1" = test:run ] || exit 9' . "\ncat <<'OUT'\n" . $prints . "OUT\nexit {$exit}\n");
     }
 
     /** @return array{int, string} */
@@ -98,7 +142,8 @@ final class PublishedInstallRunsTheProjectsTestsTest extends TestCase
         $script = (string) file_get_contents(dirname(__DIR__, 3) . '/tools/published-install.sh');
         self::assertSame(1, preg_match('/^test_run\(\) \{\n.*?^\}$/ms', $script, $m), 'published-install.sh has no test_run()');
 
-        $run = 'PROJECT=' . escapeshellarg($this->tmp) . "\n" . $m[0] . "\ntest_run\n";
+        $run = 'PROJECT=' . escapeshellarg($this->tmp . '/p') . ' WORKDIR=' . escapeshellarg($this->tmp) . "\n"
+            . 'export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1' . "\n" . $m[0] . "\ntest_run\n";
         exec('bash -c ' . escapeshellarg($run) . ' 2>&1', $output, $exit);
 
         return [$exit, implode("\n", $output)];

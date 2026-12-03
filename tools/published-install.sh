@@ -237,12 +237,16 @@ agent_docs() {
     return "$bad"
 }
 
-# A new project's own checks on this runner, the way any CI would run them
+# A new project's own checks on this runner, the way a CI job would run them
 # (idea-projects-get-ci-for-their-own-host): a GitHub-hosted runner is a plain VM
-# with a Docker daemon, nothing Semitexa-specific. The project ships no E2E spec,
-# so one is written first, or the Playwright phase would pass by finding none.
-# Proven 03.12 on runs 47014070733 and 47017602221 (52 s with both phases).
+# with a Docker daemon, nothing Semitexa-specific. A CI job starts from a clean
+# checkout of the project's repository (no vendor/, no .env, nothing started), so
+# the project is cloned and the two commands run there: bin/semitexa install,
+# then bin/semitexa test:run. The project ships no E2E spec, so one is committed
+# first, or the Playwright phase would pass by finding none.
+# Proven 03.12 on runs 47014070733, 47017602221 and 47020771571 (44 s in a checkout).
 test_run() {
+    local co="$WORKDIR/checkout" out status
     mkdir -p "$PROJECT/src/modules/Hello/tests/E2E" || return 1
     cat > "$PROJECT/src/modules/Hello/tests/E2E/home.spec.ts" <<'SPEC' || return 1
 import { test, expect } from '@playwright/test';
@@ -252,8 +256,12 @@ test('the home page answers', async ({ page }) => {
     expect(res?.status()).toBeLessThan(400);
 });
 SPEC
-    local out status
-    out=$(cd "$PROJECT" && sh bin/semitexa test:run 2>&1)
+    (cd "$PROJECT" && { [ -d .git ] || git init -q; } && git add -A \
+        && git -c user.name=published-install -c user.email=published-install@example.invalid commit -q --allow-empty -m 'the project as a CI checks it out') || { echo 'could not commit the new project'; return 1; }
+    rm -rf "$co" && git clone -q "$PROJECT" "$co" || { echo 'could not clone the new project'; return 1; }
+    [ ! -e "$co/vendor" ] && [ ! -e "$co/.env" ] || { echo 'the checkout carries vendor/ or .env: it is not what a CI job gets'; return 1; }
+    (cd "$co" && sh bin/semitexa install) || { echo 'bin/semitexa install failed in a clean checkout'; return 1; }
+    out=$(cd "$co" && sh bin/semitexa test:run 2>&1)
     status=$?
     printf '%s\n' "$out"
     [ "$status" -eq 0 ] || return "$status"
@@ -264,6 +272,11 @@ SPEC
 
 cleanup() {
     [ "$KEEP" -eq 1 ] && return 0
+    # The test-run stage's checkout runs containers of its own.
+    if [ -d "$WORKDIR/checkout" ]; then
+        (cd "$WORKDIR/checkout" && docker compose down -v --remove-orphans --rmi local > /dev/null 2>&1)
+        rm -rf "$WORKDIR/checkout" 2> /dev/null || docker run --rm -v "$WORKDIR":/w alpine rm -rf /w/checkout
+    fi
     [ -d "$PROJECT" ] || return 0
     (
         cd "$PROJECT" || exit 0
