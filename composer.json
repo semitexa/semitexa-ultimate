@@ -14,23 +14,23 @@
     },
     "require": {
         "php": "^8.4",
-        "semitexa/core": "2026.12.04.1103",
-        "semitexa/update": "2026.12.01.1406",
-        "semitexa/installer": "2026.12.04.1103",
-        "semitexa/docs": "2026.12.04.1103",
+        "semitexa/core": "2026.12.08.0801",
+        "semitexa/update": "2026.12.08.0801",
+        "semitexa/installer": "2026.12.08.0801",
+        "semitexa/docs": "2026.12.08.0801",
         "semitexa/auth": "2026.11.17.0406",
         "semitexa/authorization": "2026.11.16.1329",
         "semitexa/rbac": "2026.11.06.0513",
         "semitexa/api": "2026.12.04.1103",
         "semitexa/webhooks": "2026.11.25.0522",
         "semitexa/workflow": "2026.12.01.0453",
-        "semitexa/cache": "2026.11.10.0849",
-        "semitexa/storage": "2026.10.29.1052",
-        "semitexa/ssr": "2026.12.02.2150",
-        "semitexa/dev": "2026.12.04.1103",
+        "semitexa/cache": "2026.12.08.0801",
+        "semitexa/storage": "2026.12.08.0801",
+        "semitexa/ssr": "2026.12.08.0801",
+        "semitexa/dev": "2026.12.08.0801",
         "semitexa/tenancy": "2026.11.23.0659",
         "semitexa/locale": "2026.10.29.1052",
-        "semitexa/orm": "2026.11.25.1338",
+        "semitexa/orm": "2026.12.08.0801",
         "semitexa/search": "2026.11.23.0659",
         "semitexa/mail": "2026.12.02.0258",
         "semitexa/media": "2026.11.24.1203",
@@ -48,7 +48,7 @@
     "require-dev": {
         "phpstan/phpstan": "2.1.40",
         "phpunit/phpunit": "^10.5",
-        "semitexa/testing": "2026.11.14.2358"
+        "semitexa/testing": "2026.12.08.0801"
     },
     "config": {
         "allow-plugins": {
