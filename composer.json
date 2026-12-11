@@ -35,6 +35,7 @@
         "semitexa/mail": "2026.12.02.0258",
         "semitexa/media": "2026.12.10.1734",
         "semitexa/llm": "2026.12.10.1734",
+        "semitexa/assistant": "*",
         "semitexa/prompt": "2026.11.23.0659",
         "semitexa/scheduler": "2026.12.10.1734",
         "semitexa/ledger": "2026.12.09.0110",
