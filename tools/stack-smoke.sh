@@ -346,7 +346,7 @@ stage_server() {
     local pid='' ready=0
     if [ -n "$RUNNING_OUT" ]; then
         note "it runs already, and prints to $RUNNING_OUT"
-        [ -f "$RUNNING_OUT" ] || { record server FAIL "$RUNNING_OUT is not there: what the server prints would not be read"; return 1; }
+        [ -f "$RUNNING_OUT" ] && [ -r "$RUNNING_OUT" ] || { record server FAIL "$RUNNING_OUT is not there or not readable: what the server prints would not be seen"; return 1; }
     else
         SWOOLE_PORT=$PORT SWOOLE_LOG_FILE=$SERVER_LOG setsid $PHP server.php > "$SERVER_OUT" 2>&1 &
         echo $! > "$PIDFILE"

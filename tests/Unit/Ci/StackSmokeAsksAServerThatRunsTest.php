@@ -93,6 +93,18 @@ final class StackSmokeAsksAServerThatRunsTest extends TestCase
         self::assertStringContainsString('site.out is not there', $said);
     }
 
+    #[Test]
+    public function a_file_it_may_not_read_is_no_silent_server(): void
+    {
+        file_put_contents($this->root . '/site.out', "PHP Fatal error:  Uncaught Error\n");
+        chmod($this->root . '/site.out', 0);
+        [$status, $said] = $this->smoke();
+
+        self::assertSame(1, $status, $said);
+        // Root reads it all the same, and finds the error.
+        self::assertMatchesRegularExpression('/site\.out is not there or not readable|1 bad log lines/', $said);
+    }
+
     /** @return array{int, string} */
     private function smoke(): array
     {

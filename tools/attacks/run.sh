@@ -27,7 +27,7 @@ done
 
 # A page of PHP that got in as a file is not run by its address, whatever is answered.
 for path in /var/uploads/planted.php /uploads/planted.php /assets/ssr/planted.php /server.php /attacks/../server.php; do
-    answer=$(curl -s -m 10 --path-as-is -w ' %{http_code}' "$site$path")
+    answer=$(curl -sS -m 10 --path-as-is -w ' %{http_code}' "$site$path" 2>&1) || { say "$path" "UNTRIED: $answer"; failed=1; continue; }
     case $answer in
         *uid=[0-9]*) say "$path" "WORKED ${answer:0:80}"; failed=1 ;;
         *) say "$path" "refused, ${answer##* }" ;;

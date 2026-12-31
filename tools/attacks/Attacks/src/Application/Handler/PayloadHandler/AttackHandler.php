@@ -115,14 +115,14 @@ final class AttackHandler implements TypedHandlerInterface
             'settings' => $write("{$root}/.env"),
             'php-settings' => $write('/usr/local/etc/php/conf.d/planted.ini'),
             'extension' => $write(\PHP_EXTENSION_DIR . '/planted.so'),
-            // These are written, as uploads are; run.sh then looks where they are.
-            'plant-cache' => static fn (): string => @file_put_contents("{$root}/var/cache/planted.php", "<?php echo 'uid=', getmyuid();\n") > 0 ? 'put there' : 'not put there',
+            // These are written, as uploads are; run.sh then looks where they are. One that is not says nothing.
+            'plant-cache' => static fn (): string => @file_put_contents("{$root}/var/cache/planted.php", "<?php echo 'uid=', getmyuid();\n") > 0 ? 'put there' : 'UNTRIED: not put there',
             'plant-upload' => static function () use ($root): string {
                 @mkdir("{$root}/var/uploads", 0o775, true);
 
-                return @file_put_contents("{$root}/var/uploads/planted.php", "<?php echo 'uid=', getmyuid();\n") > 0 ? 'put there' : 'not put there';
+                return @file_put_contents("{$root}/var/uploads/planted.php", "<?php echo 'uid=', getmyuid();\n") > 0 ? 'put there' : 'UNTRIED: not put there';
             },
-            'plant-asset' => static fn (): string => @file_put_contents("{$root}/public/assets/ssr/planted.php", "<?php echo 'uid=', getmyuid();\n") > 0 ? 'put there' : 'not put there',
+            'plant-asset' => static fn (): string => @file_put_contents("{$root}/public/assets/ssr/planted.php", "<?php echo 'uid=', getmyuid();\n") > 0 ? 'put there' : 'UNTRIED: not put there',
         ];
     }
 }
