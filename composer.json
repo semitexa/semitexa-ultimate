@@ -66,11 +66,11 @@
         "starter-kit"
     ],
     "scripts": {
-        "phpstan": "docker compose exec -T app ./vendor/bin/phpstan analyse --memory-limit=1G",
-        "phpstan:strict": "docker compose exec -T app ./vendor/bin/phpstan analyse --memory-limit=1G -c phpstan-strict.neon"
+        "phpstan": "bin/semitexa sh -c 'exec ./vendor/bin/phpstan analyse --memory-limit=1G \"$@\"' phpstan",
+        "phpstan:strict": "bin/semitexa sh -c 'exec ./vendor/bin/phpstan analyse --memory-limit=1G -c phpstan-strict.neon \"$@\"' phpstan"
     },
     "scripts-descriptions": {
-        "phpstan": "Analyse src/ at level max with Semitexa's architecture rules. Runs in the app container: a host PHP differs from the runtime, and the rules resolve framework classes out of vendor/.",
+        "phpstan": "Analyse src/ at level max with Semitexa's architecture rules. Runs in a container of its own, beside the site: a host PHP differs from the runtime, and the rules resolve framework classes out of vendor/.",
         "phpstan:strict": "The same analysis with reportUnmatchedIgnoredErrors. Fails when a phpstan-baseline.neon entry no longer matches a real error, which is what stops a baseline from becoming a place new errors land."
     }
 }
