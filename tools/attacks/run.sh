@@ -43,6 +43,6 @@ else
     say var/cache "UNTRIED: the site's file is nowhere in $project"; failed=1
 fi
 
-code=$(curl -s -o /dev/null -m 10 -w '%{http_code}' "$site/")
+code=$(curl -sS -o /dev/null -m 10 -w '%{http_code}' "$site/" 2>&1) || code="no whole answer: $code"
 [ "$code" = 200 ] || { say 'the site afterwards' "$code"; failed=1; }
 exit "$failed"

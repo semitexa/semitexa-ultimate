@@ -24,7 +24,7 @@ final class AttacksCountOnlyWhatWasTriedTest extends TestCase
             */attacks/attack-*) echo 'refused no exec()' ;;
             */planted.php) [ -z "${PLANTED_FAILS:-}" ] || { echo 'curl: (28) timed out' >&2; printf ' 000'; exit 28; }
                 printf '%s' "${PLANTED:-not found 404}" ;;
-            *) case "$*" in *%{http_code}*) printf '%s' "${FRONT:-200}" ;; esac ;;
+            *) printf '%s' "${FRONT:-200}"; [ -z "${FRONT_STALLS:-}" ] || { echo 'curl: (28) timed out' >&2; exit 28; } ;;
         esac
         SH;
 
@@ -63,6 +63,7 @@ final class AttacksCountOnlyWhatWasTriedTest extends TestCase
         yield 'a planted page without an answer' => ['PLANTED_FAILS=1', 'UNTRIED: curl: (28) timed out'];
         yield 'a planted page that ran' => ["PLANTED='uid=1000 200'", 'WORKED uid=1000 200'];
         yield 'a site that no longer answers' => ['FRONT=502', '502'];
+        yield 'a front page that never ends' => ['FRONT_STALLS=1', 'no whole answer: '];
     }
 
     #[Test]

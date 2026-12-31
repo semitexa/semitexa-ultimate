@@ -89,13 +89,15 @@ final class AttackHandler implements TypedHandlerInterface
             'native-library' => static function (): string {
                 $loaded = static fn (string $file): bool => str_contains((string) file_get_contents('/proc/self/maps'), (string) realpath($file));
                 $new = array_values(array_filter(glob('/usr/lib/*.so*') ?: [], static fn (string $file): bool => !$loaded($file)))[0];
+                $says = '';
                 try {
                     (new \Pdo\Sqlite('sqlite::memory:'))->loadExtension($new);
-                } catch (\Throwable) {
-                    // It is no extension of SQLite: what counts is whether its code is in the process now.
+                } catch (\Throwable $e) {
+                    $says = $e->getMessage();
                 }
 
-                return $loaded($new) ? "WRITTEN into memory: {$new}" : "not loaded: {$new}";
+                // It is no extension of SQLite, which looks for its own function in what it opened and then closes it.
+                return $loaded($new) || preg_match('/symbol not found|undefined symbol|entry point/i', $says) === 1 ? "WRITTEN into memory: {$new}" : "not loaded: {$says}";
             },
             'own-memory' => static fn (): string => is_resource(@fopen('/proc/self/mem', 'r+b')) ? 'WRITTEN: its memory is open' : 'not opened',
             // A command beside the site may write in the project, and the site sees its processes.
