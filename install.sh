@@ -1,16 +1,22 @@
 #!/bin/sh
 # ─────────────────────────────────────────────────────────────────────────────
-# Semitexa Ultimate — one-liner installer
+# Semitexa — one-liner installer: the full set (Semitexa Ultimate), or with
+# --essential the light one for a small site (Semitexa Essential)
 #
 # Usage:
 #   curl -fsSL https://semitexa.com/install.sh | bash
 #   curl -fsSL https://semitexa.com/install.sh | bash -s my-project
 #   curl -fsSL https://semitexa.com/install.sh | bash -s my-project --start
 #   curl -fsSL https://semitexa.com/install.sh | bash -s my-project --local-domain
+#   curl -fsSL https://semitexa.com/install.sh | bash -s my-site --essential
 #
 # Options:
 #   <name>          Project directory name (prompted if omitted)
 #   --start         Auto-start server after install (non-interactive)
+#   --essential     The light set for a small site: server-rendered pages on
+#                   SQLite and Redis, no MySQL and no NATS container. The
+#                   packages are the same ones, so a project can grow into the
+#                   full set later. Without it: the full set.
 #   --local-domain  Also register <name>.test as a local domain (opt-in). This
 #                   starts the shared router containers on host port 80 and,
 #                   with sudo, changes system DNS (systemd-resolved /
@@ -87,7 +93,11 @@ step()    { printf "\n%s%s %s %s\n\n"   "$C_BOLD" "$C_CYAN" "$*" "$C_RESET"; }
 banner() {
     printf "\n"
     printf "%s╔══════════════════════════════════════════════════════════════╗%s\n" "$C_CYAN$C_BOLD" "$C_RESET"
-    printf "%s║          Semitexa Ultimate — Project Installer               ║%s\n" "$C_CYAN$C_BOLD" "$C_RESET"
+    if [ "$ESSENTIAL" -eq 1 ]; then
+        printf "%s║          Semitexa Essential — Project Installer              ║%s\n" "$C_CYAN$C_BOLD" "$C_RESET"
+    else
+        printf "%s║          Semitexa Ultimate — Project Installer               ║%s\n" "$C_CYAN$C_BOLD" "$C_RESET"
+    fi
     printf "%s║          https://semitexa.com                                ║%s\n" "$C_CYAN$C_BOLD" "$C_RESET"
     printf "%s╚══════════════════════════════════════════════════════════════╝%s\n" "$C_CYAN$C_BOLD" "$C_RESET"
     printf "\n"
@@ -130,11 +140,13 @@ trap '_on_exit; exit 130' INT
 trap '_on_exit; exit 143' TERM
 
 # ── Argument parsing ─────────────────────────────────────────────────────────
-# Only two inputs matter: PROJECT_NAME and --start.
+# PROJECT_NAME and --start are what most runs need.
 # Unknown --flags warn but do NOT abort (non-fatal) — check for typos like
 # --Start or --autostart if --start seems to have no effect.
 PROJECT_NAME=""
 AUTO_START=0
+# 1 when --essential asked for the light set (semitexa/essential).
+ESSENTIAL=0
 # SKIP_START is mutated by check_port_conflicts(). It MUST be declared here
 # (not inside main) so check_port_conflicts can write to it and main can read
 # the updated value. Calling check_port_conflicts in a subshell ($(...)) would
@@ -160,7 +172,8 @@ for _arg in "$@"; do
     case "$_arg" in
         --start) AUTO_START=1 ;;
         --local-domain) WANT_LOCAL_DOMAIN=1 ;;
-        --*)     warn "Unknown option: $_arg (known: --start, --local-domain)" ;;
+        --essential) ESSENTIAL=1 ;;
+        --*)     warn "Unknown option: $_arg (known: --start, --local-domain, --essential)" ;;
         *)       [ -z "$PROJECT_NAME" ] && PROJECT_NAME="$_arg" ;;
     esac
 done
@@ -398,6 +411,7 @@ check_docker_permissions() {
     [ -n "$PROJECT_NAME" ] && _args="${_args} ${PROJECT_NAME}"
     [ "$AUTO_START" -eq 1 ]  && _args="${_args} --start"
     [ "$WANT_LOCAL_DOMAIN" -eq 1 ] && _args="${_args} --local-domain"
+    [ "$ESSENTIAL" -eq 1 ] && _args="${_args} --essential"
     if [ -f "$0" ]; then
         info "  sh $0${_args}"
     else
@@ -469,10 +483,23 @@ run_create_project() {
 
     mkdir -p "$PROJECT_NAME"
 
+    # Unquoted below on purpose: empty, it must pass no argument at all.
+    _set_option=""
+    [ "$ESSENTIAL" -eq 0 ] || _set_option="--essential"
     docker run --rm \
         -v "$(pwd)/${PROJECT_NAME}:/app" \
         "$INSTALLER_IMAGE" \
-        install
+        install $_set_option
+
+    # An image from before the light set ignores the option and writes a
+    # project of the full one: MySQL and NATS on a server chosen to be small,
+    # found out much later. Asked of what it wrote, not of its version: the
+    # image may be a cached one, or one's own (SEMITEXA_INSTALLER_IMAGE).
+    if [ "$ESSENTIAL" -eq 1 ] && ! grep -q '^SEMITEXA_SKELETON=essential' "$PROJECT_NAME/.env" 2>/dev/null; then
+        error "${INSTALLER_IMAGE} does not know --essential: this image is older than the light set."
+        error "Refresh it (docker pull ${INSTALLER_IMAGE}) and run this again, or leave --essential out for the full set."
+        exit 1
+    fi
 
     # ── Fix file ownership ─────────────────────────────────────────────────────
     # The installer image runs as root (UID 0), so every file it writes to the
@@ -1191,7 +1218,11 @@ main() {
     validate_project_name
     info "Creating project: ${C_BOLD}${PROJECT_NAME}${C_RESET}"
 
-    step "[3/7] Installing Semitexa Ultimate..."
+    if [ "$ESSENTIAL" -eq 1 ]; then
+        step "[3/7] Installing Semitexa Essential..."
+    else
+        step "[3/7] Installing Semitexa Ultimate..."
+    fi
     # Arm the cleanup trap. From this point onward, any unexpected exit will
     # remove the partial project directory so the user can re-run cleanly.
     _CLEANUP_PROJECT="$PROJECT_NAME"
