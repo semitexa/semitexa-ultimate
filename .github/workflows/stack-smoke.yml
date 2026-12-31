@@ -200,6 +200,48 @@ jobs:
             semitexa-app:smoke \
             bash -c 'mkdir -p "$HOME" && exec tools/stack-smoke.sh'
 
+      # The site's own image, a new project's default (HTTP_IMAGE=http): the
+      # same crawl, answered by a server without imagick, pcntl, git and the
+      # compiler. The crawl itself is a command, so it runs in the full image.
+      - name: The site in its own image
+        run: |
+          if ! grep -qiE '^FROM .* AS http$' semitexa-installer/scaffold/Dockerfile; then
+            echo "::notice::this scaffold's Dockerfile has no image for the site alone"
+            exit 0
+          fi
+          docker build --target http --tag semitexa-http:smoke semitexa-installer/scaffold
+          env | grep -E '^(DB_|REDIS_|SWOOLE_PORT=|SEMITEXA_SMOKE_SERVICES=)' > "$RUNNER_TEMP/site.env"
+          set -- --network host --user "$(id -u):$(id -g)" --env-file "$RUNNER_TEMP/site.env" \
+            --workdir "$GITHUB_WORKSPACE/app"
+          mkdir -p app/var/log app/var/cache/site app/public/assets/ssr
+          # As docker-compose.site.yml mounts it: the code for reading only.
+          docker run --detach --name site "$@" \
+            --read-only --cap-drop ALL --security-opt no-new-privileges \
+            --tmpfs /tmp:size=256m,mode=1777,noexec,nosuid,nodev \
+            --volume "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE:ro" \
+            --volume "$GITHUB_WORKSPACE/app/var:$GITHUB_WORKSPACE/app/var" \
+            --volume "$GITHUB_WORKSPACE/app/var/cache/site:$GITHUB_WORKSPACE/app/var/cache" \
+            --volume "$GITHUB_WORKSPACE/app/public/assets/ssr:$GITHUB_WORKSPACE/app/public/assets/ssr" \
+            semitexa-http:smoke \
+            sh -c 'exec php server.php > var/log/site-image.out 2>&1'
+          docker run --rm "$@" --volume "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" --env HOME=/tmp/smoke-home \
+            --env SEMITEXA_SMOKE_STAGES=server \
+            --env SEMITEXA_SMOKE_SERVER_OUT=var/log/site-image.out \
+            --env SEMITEXA_SMOKE_WORKDIR=var/stack-smoke/site-image \
+            semitexa-app:smoke \
+            bash -c 'mkdir -p "$HOME" && exec tools/stack-smoke.sh' \
+            || { docker logs --tail 40 site; exit 1; }
+          if [ ! -f semitexa-installer/scaffold/docker-compose.site.yml ]; then
+            echo "::notice::this scaffold's site can still start a program: not attacked"
+            exit 0
+          fi
+          # The same site with a page that attacks it from inside its request.
+          cp -R app/tools/attacks/Attacks app/src/modules/
+          docker restart site
+          for _ in $(seq 1 60); do curl -s -o /dev/null -m 5 "http://127.0.0.1:$SWOOLE_PORT/" && break; sleep 1; done
+          docker run --detach --name command --pid container:site "$@" --volume "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" semitexa-app:smoke sleep 300
+          app/tools/attacks/run.sh "http://127.0.0.1:$SWOOLE_PORT" app
+
       - name: Keep the logs
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

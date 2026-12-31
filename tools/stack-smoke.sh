@@ -23,6 +23,12 @@
 #                                      only then are the checks and routes in
 #                                      NEEDS_SERVICES below allowed to fail
 #   SEMITEXA_SMOKE_STAGES=install,server,lint,doctor,tests
+#   SEMITEXA_SMOKE_SERVER_OUT=<file>   the server runs already, in another image
+#                                      (the site's own), and prints here: the
+#                                      server stage asks it for every route and
+#                                      neither starts nor stops it. Keep the file
+#                                      out of SEMITEXA_SMOKE_WORKDIR, which is
+#                                      emptied first
 #   SEMITEXA_SMOKE_WORKDIR=var/stack-smoke   logs, junit, generated configs
 #   SEMITEXA_SMOKE_SKIP_SUITES=""      space-separated test suites not to run
 #                                      (`app`, or a vendor dir name like `dev`);
@@ -286,7 +292,8 @@ stage_install() {
 
 # ── Stage: server ────────────────────────────────────────────────────────────
 PIDFILE=$WORK/server.pid
-SERVER_OUT=$WORK/logs/server.out
+RUNNING_OUT=${SEMITEXA_SMOKE_SERVER_OUT:-}
+SERVER_OUT=${RUNNING_OUT:-$WORK/logs/server.out}
 SERVER_LOG=$WORK/logs/swoole.log
 
 stop_server() {
@@ -303,6 +310,13 @@ stop_server() {
 trap stop_server EXIT
 trap 'stop_server; exit 130' INT
 trap 'stop_server; exit 143' TERM
+
+listens() { (exec 3<>"/dev/tcp/127.0.0.1/$PORT") 2>/dev/null; }
+
+# Ours by its pid; one that ran already is in another container, and has only its port.
+server_runs() {
+    if [ -n "$RUNNING_OUT" ]; then listens; else kill -0 "$1" 2>/dev/null; fi
+}
 
 probe() { # method path [accept] -> prints "code exit content-type"
     local args=(-s -o /dev/null -m 10 -w '%{http_code} %{content_type}')
@@ -323,19 +337,25 @@ stage_server() {
     note "$(wc -l < "$routes") routes"
 
     log "server: start on :$PORT"
-    if curl -s -o /dev/null -m 2 "$BASE/"; then
+    if [ -z "$RUNNING_OUT" ] && curl -s -o /dev/null -m 2 "$BASE/"; then
         record server FAIL "port $PORT is already answering"; return 1
     fi
     # Remember where each app log ends, so only what this server writes is read.
     local f; : > "$WORK/applog-offsets"
     for f in var/log/*.log; do [ -f "$f" ] && printf '%s\t%s\n' "$f" "$(wc -c < "$f")" >> "$WORK/applog-offsets"; done
-    SWOOLE_PORT=$PORT SWOOLE_LOG_FILE=$SERVER_LOG setsid $PHP server.php > "$SERVER_OUT" 2>&1 &
-    echo $! > "$PIDFILE"
-    local pid; pid=$(cat "$PIDFILE") ready=0
+    local pid='' ready=0
+    if [ -n "$RUNNING_OUT" ]; then
+        note "it runs already, and prints to $RUNNING_OUT"
+        [ -f "$RUNNING_OUT" ] && [ -r "$RUNNING_OUT" ] || { record server FAIL "$RUNNING_OUT is not there or not readable: what the server prints would not be seen"; return 1; }
+    else
+        SWOOLE_PORT=$PORT SWOOLE_LOG_FILE=$SERVER_LOG setsid $PHP server.php > "$SERVER_OUT" 2>&1 &
+        echo $! > "$PIDFILE"
+        pid=$(cat "$PIDFILE")
+    fi
     for _ in $(seq 1 120); do
-        kill -0 "$pid" 2>/dev/null || break
+        [ -n "$RUNNING_OUT" ] || server_runs "$pid" || break
         # Listening socket only: the first HTTP request is the one under test.
-        if (exec 3<>"/dev/tcp/127.0.0.1/$PORT") 2>/dev/null; then ready=1; break; fi
+        if listens; then ready=1; break; fi
         sleep 0.5
     done
     if [ "$ready" != 1 ]; then
@@ -385,7 +405,7 @@ stage_server() {
     done < "$routes"
     grep -E 'FAIL|tolerated|SKIP|stream' "$results" | table
 
-    kill -0 "$pid" 2>/dev/null || { note "server died during the crawl"; fail=$((fail + 1)); }
+    server_runs "$pid" || { note "server died during the crawl"; fail=$((fail + 1)); }
     stop_server
 
     local loghits=$WORK/logs/server-log-hits.txt

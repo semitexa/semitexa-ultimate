@@ -1,0 +1,9 @@
+{
+    "name": "app/attacks",
+    "type": "semitexa-module",
+    "autoload": {
+        "psr-4": {
+            "App\\Modules\\Attacks\\": "src/"
+        }
+    }
+}

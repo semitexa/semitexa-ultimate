@@ -138,6 +138,11 @@ final class RuntimeScaffoldConsistencyTest extends TestCase
     /**
      * Regression guard: ensure the public installer endpoint advertised in docs
      * is byte-for-byte aligned with the local file in this package.
+     *
+     * The site takes the file from this repository's master. While a change to it
+     * waits for its merge, the site is right to serve master's, so that is what it
+     * is held to then. Held to the local file, the test was red on every pull
+     * request that touched install.sh, and each was merged past it.
      */
     public function testPublicInstallerEndpointStaysAlignedWithPackageScript(): void
     {
@@ -150,6 +155,16 @@ final class RuntimeScaffoldConsistencyTest extends TestCase
 
         if ($remote === '') {
             self::markTestSkipped('Cannot reach https://semitexa.com/install.sh to verify alignment.');
+        }
+
+        if ($remote !== $local) {
+            $master = (string) @file_get_contents('https://raw.githubusercontent.com/semitexa/semitexa-ultimate/master/install.sh');
+            // Unreachable, or the same as here: the change is merged, and the site is behind it.
+            if ($master !== '' && $master !== $local) {
+                self::assertSame($master, $remote, 'https://semitexa.com/install.sh is not the install.sh of semitexa-ultimate master.');
+
+                return;
+            }
         }
 
         self::assertSame(
