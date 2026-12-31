@@ -200,6 +200,30 @@ jobs:
             semitexa-app:smoke \
             bash -c 'mkdir -p "$HOME" && exec tools/stack-smoke.sh'
 
+      # The site's own image, a new project's default (HTTP_IMAGE=http): the
+      # same crawl, answered by a server without imagick, pcntl, git and the
+      # compiler. The crawl itself is a command, so it runs in the full image.
+      - name: The site in its own image
+        run: |
+          if ! grep -qiE '^FROM .* AS http$' semitexa-installer/scaffold/Dockerfile; then
+            echo "::notice::this scaffold's Dockerfile has no image for the site alone"
+            exit 0
+          fi
+          docker build --target http --tag semitexa-http:smoke semitexa-installer/scaffold
+          env | grep -E '^(DB_|REDIS_|SWOOLE_PORT=|SEMITEXA_SMOKE_SERVICES=)' > "$RUNNER_TEMP/site.env"
+          set -- --network host --user "$(id -u):$(id -g)" --env-file "$RUNNER_TEMP/site.env" \
+            --volume "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" --workdir "$GITHUB_WORKSPACE/app"
+          docker run --detach --name site "$@" semitexa-http:smoke \
+            sh -c 'exec php server.php > var/log/site-image.out 2>&1'
+          docker run --rm "$@" --env HOME=/tmp/smoke-home \
+            --env SEMITEXA_SMOKE_STAGES=server \
+            --env SEMITEXA_SMOKE_SERVER_OUT=var/log/site-image.out \
+            --env SEMITEXA_SMOKE_WORKDIR=var/stack-smoke/site-image \
+            semitexa-app:smoke \
+            bash -c 'mkdir -p "$HOME" && exec tools/stack-smoke.sh' \
+            || { docker logs --tail 40 site; exit 1; }
+          docker rm --force site
+
       - name: Keep the logs
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
