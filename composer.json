@@ -14,11 +14,11 @@
     },
     "require": {
         "php": "^8.4",
-        "semitexa/core": "2026.12.31.2212",
+        "semitexa/core": "2027.01.02.0615",
         "semitexa/update": "2026.12.31.2212",
         "semitexa/installer": "2026.12.31.2212",
-        "semitexa/docs": "2026.12.31.2212",
-        "semitexa/auth": "2026.11.17.0406",
+        "semitexa/docs": "2027.01.02.0615",
+        "semitexa/auth": "2027.01.02.0615",
         "semitexa/authorization": "2026.12.31.0130",
         "semitexa/rbac": "2026.11.06.0513",
         "semitexa/api": "2026.12.31.0130",
@@ -27,7 +27,7 @@
         "semitexa/cache": "2026.12.15.0550",
         "semitexa/storage": "2026.12.15.0550",
         "semitexa/ssr": "2026.12.31.2212",
-        "semitexa/dev": "2027.01.01.1608",
+        "semitexa/dev": "2027.01.02.0615",
         "semitexa/tenancy": "2026.12.30.0435",
         "semitexa/locale": "2026.12.31.0130",
         "semitexa/orm": "2026.12.31.2212",
@@ -42,14 +42,14 @@
         "semitexa/project-graph": "2026.12.26.0253",
         "semitexa/theme": "2026.12.22.1750",
         "semitexa/platform-ui": "2026.12.30.0435",
-        "semitexa/platform-user": "2027.01.01.1608",
+        "semitexa/platform-user": "2027.01.02.0615",
         "semitexa/platform-settings": "2026.12.31.0130",
         "semitexa/crud": "2026.12.31.0130"
     },
     "require-dev": {
         "phpstan/phpstan": "2.1.40",
         "phpunit/phpunit": "^10.5",
-        "semitexa/testing": "2026.12.31.2212"
+        "semitexa/testing": "2027.01.02.0615"
     },
     "config": {
         "allow-plugins": {
